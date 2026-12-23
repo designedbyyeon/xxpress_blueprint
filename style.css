@@ -306,7 +306,7 @@ main {
 .pin {
   pointer-events: auto;
   position: absolute;
-  transform: translate(-50%, -110%);
+  transform: translate(-50%, -50%);
   width: 27px;
   height: 27px;
   border: 2px solid white;
@@ -328,8 +328,20 @@ main {
   box-shadow: 0 0 0 5px #2358f54a;
   z-index: 6;
 }
-.pin.lighting {
-  transform: translate(-50%, -154%);
+.pin::after {
+  content: '';
+  pointer-events: none;
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: var(--leader);
+  height: 1px;
+  background: var(--tone);
+  transform-origin: left center;
+  transform: rotate(var(--tilt)) translateX(13px);
+}
+@media (max-width: 760px) {
+  .pin::after { transform: rotate(var(--tilt)) translateX(10px); }
 }
 .pin.off {
   background: #919398;

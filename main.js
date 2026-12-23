@@ -247,7 +247,23 @@ function renderPins({ pins, entrance, dims, angle, zoom, front }) {
     lastPins = key
   }
   const nodes = $('pins').children
-  pins.forEach((p, i) => (nodes[i].style.cssText = pos(p.xy)))
+  // Keep close markers selectable without moving their coordinates in the plan.
+  const size = matchMedia('(max-width: 760px)').matches ? 21 : 27
+  const placed = []
+  pins.forEach(({ xy: [x, y], t }, i) => {
+    const cy = room.plan ? y : y - size * (t === 'lighting' ? 1.04 : 0.6)
+    let px = x, py = cy
+    for (let step = 0; step < 48; step++) {
+      if (placed.every(([a, b]) => (px - a) ** 2 + (py - b) ** 2 >= (size + 2) ** 2)) break
+      const angle = (step % 8) * Math.PI / 4
+      const distance = (1 + Math.floor(step / 8)) * (size + 3)
+      px = x + Math.sin(angle) * distance
+      py = cy - Math.cos(angle) * distance
+    }
+    placed.push([px, py])
+    const length = Math.max(0, Math.hypot(x - px, y - py) - size / 2)
+    nodes[i].style.cssText = pos([px, py]) + '--leader:' + length + 'px;--tilt:' + Math.atan2(y - py, x - px) + 'rad'
+  })
   if ($('entrance')) {
     $('entrance').style.cssText = pos(entrance)
     $('entrance').firstChild.style.transform = 'rotate(' + angle + 'rad)'

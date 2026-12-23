@@ -515,9 +515,6 @@ export class Room {
       if (this.plan) p.y = 200
       if (t === 'hanging' && !this.plan && !full[a.wall]) continue
       const xy = project(p)
-      if (this.plan && t === 'lighting') xy[1] += 24
-      if (this.plan && t === 'power' && a.type === 'strip') xy[0] -= 14
-      if (t === 'hanging') xy[0] += 14
       pins.push({ id: a.id, t, name: a.name, ...(a.on === false ? { off: true } : {}), xy })
     }
     const entrance = project(v(2620, 0, D + 385))
