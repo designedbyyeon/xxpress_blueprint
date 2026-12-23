@@ -37,7 +37,7 @@ export const images = prints.map(
 )
 export const print = (a) => a.image || images[a.art - 1] || ''
 export function thumb(a) {
-  if (a.type === 'art' && print(a)) return '<img alt="" src="' + print(a) + '">'
+  if (['art', 'vinyl'].includes(a.type) && print(a)) return '<img alt="" src="' + print(a) + '">'
   if (a.type === 'sculpt' && a.form === 'loop')
     return (
       '<svg viewBox="0 0 40 40"><path fill="none" stroke="' +

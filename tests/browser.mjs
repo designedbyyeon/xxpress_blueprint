@@ -14,6 +14,64 @@ try {
   const url = process.argv[2] || 'http://127.0.0.1:5173/'
   const result = await page.goto(url)
   console.log(result.status(), page.url())
+  assert.equal(await page.locator('[data-open="works"] small').textContent(), '0')
+  assert.equal(await page.locator('[data-open="furniture"] small').textContent(), '0')
+  await page.click('#front')
+  await page.click('#measure')
+  await page.getByText('2,070 mm', { exact: true }).waitFor()
+  await page.click('#measure')
+  await page.click('[data-quick="vinyl"]')
+  await page.fill('[data-field="text"]', '전시 시작')
+  await page.selectOption('[data-field="panel"]', 'side')
+  assert.equal(await page.inputValue('#field-w'), '380')
+  assert.equal(await page.inputValue('#field-h'), '66')
+  await page.selectOption('[data-field="panel"]', 'right')
+  await page.fill('#field-w', '750')
+  await page.fill('#field-x', '1490')
+  await page.click('#done')
+  await page.click('#three')
+  await page.reload()
+  await page.locator('.row').first().click()
+  assert.equal(await page.inputValue('#field-x'), '1125')
+  assert.equal(await page.inputValue('[data-field="text"]'), '전시 시작')
+  const png = await page.evaluate(() => {
+    const canvas = document.createElement('canvas')
+    canvas.width = 120
+    canvas.height = 60
+    canvas.getContext('2d').fillRect(15, 10, 60, 30)
+    return canvas.toDataURL().split(',')[1]
+  })
+  await page.setInputFiles('#picture', {
+    name: 'decal.png',
+    mimeType: 'image/png',
+    buffer: Buffer.from(png, 'base64'),
+  })
+  await page.waitForSelector('.upload img[src^="data:image/webp"]')
+  assert.equal(await page.inputValue('#field-h'), '375')
+  await page.click('#done')
+  await page.click('#share')
+  const sheetLink = await page.inputValue('#url')
+  const recipient = await browser.newPage()
+  watch(recipient)
+  await recipient.goto(sheetLink)
+  await recipient.locator('.row').first().click()
+  assert.equal(await recipient.inputValue('[data-field="panel"]'), 'right')
+  assert.equal(
+    await recipient.evaluate(async () => {
+      const img = document.querySelector('.upload img')
+      await img.decode()
+      const ctx = document.createElement('canvas').getContext('2d')
+      ctx.drawImage(img, 0, 0)
+      return ctx.getImageData(0, 0, 1, 1).data[3]
+    }),
+    0,
+  )
+  await recipient.close()
+  await page.click('#close')
+  await page.click('#three')
+  await page.click('#info')
+  await page.click('#reset')
+  await page.click('#accept')
   await page.locator('.row').first().click()
   await page.fill('[data-field="name"]', '전시 테스트 A')
   await page.fill('#field-w', '875')

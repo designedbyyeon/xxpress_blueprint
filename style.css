@@ -341,7 +341,9 @@ main {
   transform: rotate(var(--tilt)) translateX(13px);
 }
 @media (max-width: 760px) {
-  .pin::after { transform: rotate(var(--tilt)) translateX(10px); }
+  .pin::after {
+    transform: rotate(var(--tilt)) translateX(10px);
+  }
 }
 .pin.off {
   background: #919398;
@@ -965,6 +967,93 @@ dialog::backdrop {
     padding: 0 9px;
   }
   #share svg {
+    display: none;
+  }
+}
+#structure {
+  border-top: 1px solid var(--line);
+  padding: 16px var(--pad) 12px;
+}
+#parts {
+  margin-top: 9px;
+}
+.part {
+  display: flex;
+  width: 100%;
+  padding: 0 5px 0 1px;
+  gap: 10px;
+  height: 37px;
+  font-weight: 520;
+}
+.part svg {
+  color: #636d7b;
+}
+.part[aria-pressed='false'] {
+  color: var(--grey);
+}
+.emptyAdd {
+  border-radius: 8px;
+  border: 1px dashed #cfd6e0;
+  width: 100%;
+  height: 40px;
+  color: #596578;
+  background: #fafbfd;
+}
+.emptyAdd:hover {
+  background: #eef4ff;
+}
+.clearImage {
+  margin-bottom: 12px;
+  color: #d04b36;
+}
+#editor .upload {
+  margin-bottom: 12px;
+}
+#editor .thumb:empty {
+  display: none;
+}
+@media (max-height: 820px) {
+  #structure {
+    padding-block: 12px;
+  }
+  #parts {
+    margin-top: 4px;
+  }
+  .part {
+    height: 32px;
+  }
+}
+@media (max-width: 860px) {
+  .segment button {
+    padding: 0 8px;
+  }
+  .topTools {
+    gap: 5px;
+  }
+}
+@media (max-width: 760px) {
+  .segment button {
+    padding: 0 6px;
+  }
+  .segment svg {
+    width: 15px;
+  }
+  #measure {
+    padding: 0 7px;
+  }
+  #measure svg {
+    display: none;
+  }
+  .dim b {
+    font-size: 10px;
+    padding: 2px;
+  }
+  .topTools .group button {
+    width: 27px;
+  }
+}
+@media (max-width: 370px) {
+  .segment svg {
     display: none;
   }
 }

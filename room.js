@@ -1,3 +1,5 @@
+import { makeCeiling, makeFacade, lettering } from './architecture.js'
+import { panels, decalPoint } from './facade.js'
 import * as T from 'three'
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js'
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js'
@@ -85,7 +87,7 @@ export class Room {
     camera.position.copy(origin).add(v(8500, 8000, 13900))
     const controls = (this.controls = new OrbitControls(camera, canvas))
     controls.target.copy(origin)
-    controls.maxPolarAngle = Math.PI / 2 - 0.03
+    controls.maxPolarAngle = Math.PI / 2
     controls.minZoom = 0.48
     controls.maxZoom = 6
     controls.addEventListener('change', () => this.request())
@@ -128,7 +130,14 @@ export class Room {
         drag = { x: e.clientX, y: e.clientY, id }
         if (id && id === this.selected) {
           const a = this.all.find((i) => i.id === id)
-          const n = wallItem(a.type) ? v(0, 0, 1).applyAxisAngle(v(0, 1, 0), angles[a.wall]) : v(0, 1, 0)
+          const n =
+            a.type === 'vinyl'
+              ? a.panel === 'side'
+                ? v(1, 0, 0)
+                : v(0, 0, 1)
+              : wallItem(a.type)
+                ? v(0, 0, 1).applyAxisAngle(v(0, 1, 0), angles[a.wall])
+                : v(0, 1, 0)
           if (this.plan && wallItem(a.type)) n.set(0, 1, 0)
           const plane = new T.Plane().setFromNormalAndCoplanarPoint(n, this.objects.get(id).position)
           const start = this.ray.ray.intersectPlane(plane, v())
@@ -157,6 +166,11 @@ export class Room {
       const snap = (x, max) => Math.max(0, Math.min(max, Math.round(x / 10) * 10))
       const change = { x: snap(a.x + pos.x, W), z: snap(a.z + pos.z, D) }
       if (wallItem(a.type) && !this.plan) change.y = snap(a.y + pos.y, H)
+      if (a.type === 'vinyl') {
+        change.x = Math.round(a.x + (a.panel === 'side' ? -pos.z : pos.x))
+        change.y = Math.round(a.y + pos.y)
+        delete change.z
+      }
       onMove(change, false)
     })
     const end = (e) => {
@@ -176,8 +190,8 @@ export class Room {
     this.renderer.setSize(w, h)
     const small = w < 640
     const span = Math.max(
-      (this.plan ? 8000 : 9230) / (small ? 0.96 : 1) / w,
-      (this.plan ? 6300 : 7130) / (Math.max(0.56, 1 - (small ? 105 : 144) / h) * h),
+      (this.plan || this.front ? 8000 : 9230) / (small ? 0.96 : 1) / w,
+      (this.plan ? 6300 : this.front ? 4000 : 7130) / (Math.max(0.56, 1 - (small ? 105 : 144) / h) * h),
     )
     Object.assign(this.camera, {
       left: (-span * w) / 2,
@@ -188,14 +202,17 @@ export class Room {
     this.camera.updateProjectionMatrix()
     this.request()
   }
-  reset(plan = this.plan) {
+  reset(plan = this.plan, front = this.front) {
+    this.front = front
     this.plan = plan
     const c = this.controls
-    c.enableRotate = !plan
-    c.mouseButtons.LEFT = plan ? T.MOUSE.PAN : T.MOUSE.ROTATE
-    c.touches.ONE = plan ? T.TOUCH.PAN : T.TOUCH.ROTATE
-    c.target.copy(plan ? v(W / 2, 0, D / 2) : origin)
-    this.camera.position.copy(c.target).add(plan ? v(0, 19000, 0.1) : v(8500, 8000, 13900))
+    c.enableRotate = !plan && !front
+    c.mouseButtons.LEFT = plan || front ? T.MOUSE.PAN : T.MOUSE.ROTATE
+    c.touches.ONE = plan || front ? T.TOUCH.PAN : T.TOUCH.ROTATE
+    c.target.copy(plan ? v(W / 2, 0, D / 2) : front ? v(W / 2, 1350, D) : origin)
+    this.camera.position
+      .copy(c.target)
+      .add(plan ? v(0, 19000, 0.1) : front ? v(0, 0, 19000) : v(8500, 8000, 13900))
     this.camera.zoom = 1
     c.update()
     this.resize()
@@ -229,7 +246,11 @@ export class Room {
       const full = group(root),
         cut = group(root)
       this.sides[side] = { full, cut }
-      const map = wallMap(night, side, lights)
+      const map = wallMap(
+        night,
+        side,
+        lights.filter((a) => a.on !== false),
+      )
       map.userData.dispose = true
       const width = len + (side === 'back' ? 260 : 0)
       box(full, 0, H / 2, -66, width, H, 130, 0xfaf9f6)
@@ -237,71 +258,35 @@ export class Room {
       box(full, 0, 45, 8, len, 90, 16, 0xf7f7f5)
       box(cut, 0, 79, -65, width, 158, 130, 0xf1f1ef)
       box(cut, 0, 159, -65, width, 3, 130, 0xffffff)
-      const rail = group(full)
-      this.sides[side].rail = rail
-      const spots = lights.filter((a) => a.wall === side)
-      if (spots.length) {
-        const distance = (a) => (side === 'back' ? a.z : side === 'left' ? a.x : W - a.x)
-        const offset = distance(spots[0])
-        const y = spots[0].y + 183
-        box(rail, 0, y, offset, len - 620, 29, 39, 0xddddda)
-        box(rail, 0, y - 16, offset, len - 620, 4, 20, 0x606063)
-        for (const a of spots) {
-          const x = side === 'back' ? a.x - W / 2 : side === 'left' ? D / 2 - a.z : a.z - D / 2
-          const d = distance(a)
-          if (d !== offset) box(rail, x, y, (d + offset) / 2, 25, 24, Math.abs(d - offset), 0xdadad9)
-          box(rail, x, (y + a.y + 85) / 2, d, 21, Math.max(35, Math.abs(y - a.y - 85)), 21, 0x9b9a98)
-          const lamp = group(rail, x, a.y + 58, d)
-          lamp.rotation.x = 0.56
-          cylinder(lamp, 0, 0, 0, 48, 154, 0xf6f5f2)
-          cylinder(lamp, 0, -78, 0, 42, 4, 0x27262a)
-          const bulb = cylinder(lamp, 0, -82, 0, 32, 5, 0xfff2d4)
-          bulb.material.emissive.setHex(0xffe4ae)
-        }
-      }
     }
-    const front = group(g, 0, 0, D)
-    const full = group(front),
-      cut = group(front)
-    this.sides.front = { full, cut }
-    const metal = 0xaaaeb1
-    for (const [p, h] of [
-      [full, 2490],
-      [cut, 125],
-    ]) {
-      box(p, 3369, p === full ? H / 2 : 210, -155, 360, p === full ? H : 420, 570, 0xf4f3ef)
-      box(p, 3369, 46, -155, 365, 92, 575, 0x393838)
-      for (const [l, r] of [
-        [0, 2150],
-        [2150, 3189],
-        [3549, 5050],
-        [5050, W],
-      ]) {
-        if (p === cut && l === 2150) continue
-        const x = (l + r) / 2
-        box(p, x, 24, 43, r - l, 48, 91, metal)
-        for (const u of [l + 17, r - 17]) box(p, u, h / 2, 43, 34, h, 79, metal)
-        box(
-          p,
-          x,
-          h / 2,
-          43,
-          r - l - 65,
-          h - 40,
-          12,
-          new T.MeshStandardMaterial({
-            color: 0xa8c7d4,
-            transparent: true,
-            opacity: 0.17,
-            depthWrite: false,
-          }),
-        )
-        if (p === full) box(p, x, h - 30, 43, r - l, 60, 85, metal)
-      }
+    const parts = { group, box, face, cylinder }
+    this.sides.front = makeFacade(g, night, parts)
+    this.ceiling = makeCeiling(g, lights, night, parts)
+  }
+  vinyl(a, g) {
+    const src = a.image
+    if (src && !cache.has(src)) {
+      const map = new T.TextureLoader().load(src, () => this.request())
+      map.colorSpace = T.SRGBColorSpace
+      map.anisotropy = 4
+      cache.set(src, map)
     }
-    box(full, W / 2, 2680, 48, W + 260, 380, 164, 0xf4f4f2)
-    box(full, 2310, 1050, 60, 36, 400, 140, 0x939397)
-    box(cut, 2669, 1, 40, 1040, 10, 162, 0xdfdfdb)
+    const map = src ? cache.get(src) : a.text.trim() ? lettering(a.text, a.w, a.h, a.color) : null
+    const sheet = face(g, 0, a.h / 2, 0, a.w, a.h, {
+      map,
+      color: map ? 0xffffff : a.color,
+      side: T.DoubleSide,
+      transparent: true,
+      opacity: a.opacity / 100,
+      depthWrite: false,
+    })
+    sheet.renderOrder = 3
+    if (a.panel === 'side') {
+      const reverse = sheet.clone()
+      reverse.rotation.y = Math.PI
+      reverse.position.set(380 - 2 * a.x, a.h / 2, -104)
+      g.add(reverse)
+    }
   }
   artwork(a, g) {
     const { w, h, d } = a
@@ -399,7 +384,22 @@ export class Room {
     }
   }
 
+  focusSheet(panel) {
+    if (panel !== 'side' && panel !== 'sign') {
+      this.reset(false, true)
+      return
+    }
+    this.reset(false, false)
+    this.controls.target.set(3369, 2550, D + 334)
+    this.camera.position
+      .copy(this.controls.target)
+      .add(panel === 'side' ? v(18000, 800, 2200) : v(0, 0, 19000))
+    this.camera.zoom = 6
+    this.controls.update()
+    this.resize()
+  }
   faceWall(wall) {
+    if (this.front) this.reset(false, false)
     if (this.plan) return
     const dir = this.camera.getWorldDirection(v())
     if (
@@ -420,7 +420,7 @@ export class Room {
     this.show = show
     this.night = night
     this.measure = measure
-    const lights = data.filter((a) => a.type === 'light' && a.on !== false)
+    const lights = data.filter((a) => a.type === 'light')
     const key = JSON.stringify([night, lights])
     if (this.key !== key) {
       this.buildShell(lights)
@@ -435,12 +435,20 @@ export class Room {
       }
     for (const a of data) {
       const { w, h, d, type } = a
-      const p = wallItem(type) ? wallPos(a) : v(a.x, a.y, a.z)
+      const p = type === 'vinyl' ? v(...decalPoint(a, D)) : wallItem(type) ? wallPos(a) : v(a.x, a.y, a.z)
       const g = group(this.contents, ...p.toArray())
-      g.rotation.y = wallItem(type) ? angles[a.wall] : -a.angle * rad
+      g.rotation.y =
+        type === 'vinyl'
+          ? a.panel === 'side'
+            ? Math.PI / 2
+            : 0
+          : wallItem(type)
+            ? angles[a.wall]
+            : -a.angle * rad
       g.userData.id = a.id
       this.objects.set(a.id, g)
-      if (type === 'art') this.artwork(a, g)
+      if (type === 'vinyl') this.vinyl(a, g)
+      else if (type === 'art') this.artwork(a, g)
       else if (type === 'socket' || type === 'hook') {
         box(g, 0, h / 2, d / 2 + 2, w, h, d, 0xf5f5f5)
         if (type === 'socket')
@@ -473,15 +481,23 @@ export class Room {
     if (!this.sides) return
     const c = this.camera
     const dir = c.getWorldDirection(v())
-    const full = { back: dir.z < -0.04, left: dir.x < -0.04, right: dir.x > 0.04, front: dir.z > 0.04 }
+    const full = {
+      back: dir.z < -0.04,
+      left: dir.x < -0.04,
+      right: dir.x > 0.04,
+      front: this.show.glass || this.front,
+    }
     for (const [side, s] of Object.entries(this.sides)) {
       s.full.visible = full[side] && !this.plan
       s.cut.visible = !s.full.visible
-      if (s.rail) s.rail.visible = !this.plan
     }
     for (const a of this.all) {
       const o = this.objects.get(a.id)
       const k = groupOf(a.type)
+      if (a.type === 'vinyl') {
+        o.visible = !this.plan && full.front && this.show.vinyl
+        continue
+      }
       o.visible =
         (!wallItem(a.type) || full[a.wall] || this.plan) &&
         ((k !== 'works' && k !== 'furniture') || this.show[k])
@@ -497,6 +513,7 @@ export class Room {
         o.children[0].visible = true
       }
     }
+    this.ceiling.visible = this.show.ceiling && !this.plan
     this.renderer.render(this.scene, c)
     const width = this.el.clientWidth,
       height = this.el.clientHeight
@@ -509,7 +526,7 @@ export class Room {
       const t = a.type === 'art' ? 'hanging' : groupOf(a.type)
       if (!['power', 'hanging', 'lighting'].includes(t) || (!this.show[t] && a.id !== this.selected)) continue
       if (a.type === 'art' && !this.show.works) continue
-      if (a.type === 'light' && !full[a.wall] && !this.plan && a.id !== this.selected) continue
+      if (this.front || (a.type === 'light' && !this.show.ceiling && !this.plan)) continue
       const p = wallItem(a.type) ? wallPos(a) : v(a.x, a.y, a.z)
       if (a.type === 'art') p.y += a.h - (a.inset || 0)
       if (this.plan) p.y = 200
@@ -519,7 +536,17 @@ export class Room {
     }
     const entrance = project(v(2620, 0, D + 385))
     const dims = []
-    if (this.measure) {
+    if (this.measure && this.front) {
+      for (const key of ['left', 'door', 'center', 'right']) {
+        const { x, w } = panels[key]
+        dims.push({
+          a: project(v(x, -390, D)),
+          b: project(v(x + w, -390, D)),
+          label: w.toLocaleString('en-US') + ' mm',
+        })
+      }
+      dims.push({ a: project(v(-330, 64, D)), b: project(v(-330, 2414, D)), label: '2,350 mm' })
+    } else if (this.measure) {
       for (const [a, b, label] of [
         [v(0, 0, D + 510), v(W, 0, D + 510), '6,553 mm'],
         [v(W + 480, 0, 0), v(W + 480, 0, D), '5,130 mm'],
@@ -533,7 +560,7 @@ export class Room {
       dims,
       angle: Math.atan2(dir.x, -dir.z),
       zoom: Math.round(c.zoom * 100),
-      front: !full.front,
+      front: dir.z < -0.04 && !this.front,
     })
   }
 }

@@ -1,4 +1,5 @@
 import './style.css'
+import { panels, fitVinyl, vinylDefaults } from './facade.js'
 import {
   createElement,
   CalendarDays,
@@ -54,7 +55,21 @@ import {
 } from 'lucide'
 import { compressSync, decompressSync, strToU8, strFromU8 } from 'fflate'
 import { Room } from './room'
-import { item, types, groups, groupOf, labels, walls, wallItem, sample, valid, W, D, H } from './data'
+import {
+  item,
+  types,
+  groups,
+  groupOf,
+  labels,
+  walls,
+  wallItem,
+  sample,
+  emptyRoom,
+  valid,
+  W,
+  D,
+  H,
+} from './data'
 import { thumb } from './art'
 const icons = {
   CalendarDays,
@@ -109,6 +124,7 @@ const icons = {
   SlidersHorizontal,
 }
 const graphic = {
+  vinyl: 'PanelsTopLeft',
   art: 'Image',
   sculpt: 'Shapes',
   table: 'Table',
@@ -159,20 +175,29 @@ $('logo').innerHTML =
     )
     .join('') +
   '</svg>'
-let data = structuredClone(sample),
+let data = emptyRoom(),
   selected = null,
   night = false,
   measure = false,
-  isDemo = true
-let show = { works: true, furniture: true, power: true, hanging: false, lighting: true }
-const expanded = { works: true, furniture: false, power: false, hanging: false, lighting: false }
+  isDemo = false
+let show = {
+  works: true,
+  vinyl: true,
+  furniture: true,
+  glass: true,
+  ceiling: true,
+  power: true,
+  hanging: false,
+  lighting: false,
+}
+const expanded = { vinyl: true, works: true, furniture: false, power: false, hanging: false, lighting: false }
 const previous = [],
   next = []
 const localKey = 'xxpress-room-v1'
 let shared = false,
   loadWarning = '',
   saved = true
-const snapshot = () => JSON.stringify({ data, isDemo, night, show })
+const snapshot = () => JSON.stringify({ data, isDemo, night, show, version: 2 })
 function restore(state) {
   const s = JSON.parse(state)
   data = valid(s.data)
@@ -192,9 +217,13 @@ try {
       ),
     )
     shared = true
-  } else if (localStorage.getItem(localKey)) restore(localStorage.getItem(localKey))
+  } else if (localStorage.getItem(localKey)) {
+    const stored = JSON.parse(localStorage.getItem(localKey))
+    if (stored.version === 2 || !stored.isDemo) restore(JSON.stringify(stored))
+    else night = !!stored.night
+  }
 } catch {
-  loadWarning = '배치를 불러올 수 없어 예시를 표시합니다.'
+  loadWarning = '배치를 불러올 수 없어 빈 도면을 표시합니다.'
 }
 let timer
 function toast(msg) {
@@ -252,17 +281,19 @@ function renderPins({ pins, entrance, dims, angle, zoom, front }) {
   const placed = []
   pins.forEach(({ xy: [x, y], t }, i) => {
     const cy = room.plan ? y : y - size * (t === 'lighting' ? 1.04 : 0.6)
-    let px = x, py = cy
+    let px = x,
+      py = cy
     for (let step = 0; step < 48; step++) {
       if (placed.every(([a, b]) => (px - a) ** 2 + (py - b) ** 2 >= (size + 2) ** 2)) break
-      const angle = (step % 8) * Math.PI / 4
+      const angle = ((step % 8) * Math.PI) / 4
       const distance = (1 + Math.floor(step / 8)) * (size + 3)
       px = x + Math.sin(angle) * distance
       py = cy - Math.cos(angle) * distance
     }
     placed.push([px, py])
     const length = Math.max(0, Math.hypot(x - px, y - py) - size / 2)
-    nodes[i].style.cssText = pos([px, py]) + '--leader:' + length + 'px;--tilt:' + Math.atan2(y - py, x - px) + 'rad'
+    nodes[i].style.cssText =
+      pos([px, py]) + '--leader:' + length + 'px;--tilt:' + Math.atan2(y - py, x - px) + 'rad'
   })
   if ($('entrance')) {
     $('entrance').style.cssText = pos(entrance)
@@ -293,7 +324,8 @@ function redraw() {
   $('day').classList.toggle('active', !night)
   $('night').classList.toggle('active', night)
   $('measure').classList.toggle('active', measure)
-  $('three').classList.toggle('active', !room.plan)
+  $('three').classList.toggle('active', !room.plan && !room.front)
+  $('front').classList.toggle('active', !!room.front)
   $('plan').classList.toggle('active', !!room.plan)
   $('undo').disabled = !previous.length
   $('redo').disabled = !next.length
@@ -329,8 +361,20 @@ function historyMove(from, to) {
 }
 function layers() {
   $('demo').hidden = !isDemo
+  $('parts').innerHTML = [
+    ['glass', 'PanelsTopLeft', '전면 유리 · 간판'],
+    ['ceiling', 'Grid2X2', '천장 보 · 레일 · 냉난방기'],
+  ]
+    .map(([k, i, t]) =>
+      btn(
+        icon(i) + t + '<span class="space"></span>' + icon(show[k] ? 'Eye' : 'EyeOff'),
+        'data-toggle="' + k + '" aria-pressed="' + show[k] + '"',
+        'part',
+      ),
+    )
+    .join('')
   for (const [el, keys] of [
-    ['list', ['works', 'furniture']],
+    ['list', ['works', 'furniture', 'vinyl']],
     ['layers', ['power', 'hanging', 'lighting']],
   ]) {
     $(el).innerHTML =
@@ -341,21 +385,23 @@ function layers() {
           const visible = show[k]
           const children = rows
             .map((a) => {
-              const wall = wallItem(a.type)
+              const wall = wallItem(a.type) || a.type === 'vinyl'
               const name = k === 'hanging' && a.type === 'art' ? a.name + ' · 상단 기준' : a.name
               const text =
-                k === 'hanging'
-                  ? walls[a.wall] +
-                    ' · 바닥에서 ' +
-                    (a.y + (a.type === 'art' ? a.h - (a.inset || 0) : 0)) +
-                    ' mm'
-                  : k === 'lighting'
-                    ? walls[a.wall] + ' · ' + (a.on === false ? '꺼짐' : '켜짐') + ' · 추정'
-                    : k === 'power'
-                      ? wall
-                        ? walls[a.wall] + ' · 도면 기준'
-                        : '바닥 · 제안 위치'
-                      : a.w + ' × ' + (wall ? '' : a.d + ' × ') + a.h + ' mm'
+                k === 'vinyl'
+                  ? panels[a.panel].label + ' · ' + a.w + ' × ' + a.h + ' mm'
+                  : k === 'hanging'
+                    ? walls[a.wall] +
+                      ' · 바닥에서 ' +
+                      (a.y + (a.type === 'art' ? a.h - (a.inset || 0) : 0)) +
+                      ' mm'
+                    : k === 'lighting'
+                      ? walls[a.wall] + ' · ' + (a.on === false ? '꺼짐' : '켜짐') + ' · 추정'
+                      : k === 'power'
+                        ? wall
+                          ? walls[a.wall] + ' · 도면 기준'
+                          : '바닥 · 제안 위치'
+                        : a.w + ' × ' + (wall ? '' : a.d + ' × ') + a.h + ' mm'
               return btn(
                 '<span class="thumb">' +
                   (thumb(a) || icon(graphic[a.type])) +
@@ -398,7 +444,15 @@ function layers() {
             '</div>' +
             (expanded[k]
               ? '<div class="rows">' +
-                (children || '<small class="empty">등록된 항목이 없습니다.</small>') +
+                (children ||
+                  (el === 'list'
+                    ? btn(
+                        icon('Plus') +
+                          { works: '작품 추가', vinyl: '시트지 추가', furniture: '집기 추가' }[k],
+                        'data-quick="' + k + '"',
+                        'emptyAdd',
+                      )
+                    : '<small class="empty">등록된 항목이 없습니다.</small>')) +
                 '</div>'
               : '') +
             '</div>'
@@ -412,6 +466,11 @@ function select(id) {
   const a = current()
   if (a) {
     show[groupOf(a.type)] = true
+    if (a.type === 'vinyl') {
+      show.glass = true
+      if (!room.front || ['side', 'sign'].includes(a.panel)) room.focusSheet(a.panel)
+    } else if (room.front) room.reset(false, false)
+    if (a.type === 'light') show.ceiling = true
     if (wallItem(a.type) || a.type === 'light') room.faceWall(a.wall)
   }
   $('overview').hidden = !!a
@@ -439,6 +498,7 @@ function changeItem(a, changes) {
     }
   }
   Object.assign(a, changes)
+  if (a.type === 'vinyl') fitVinyl(a)
 }
 function drag(change, done) {
   if (!current()) return
@@ -447,7 +507,7 @@ function drag(change, done) {
     drag.started = true
   }
   changeItem(current(), change)
-  for (const k of Object.keys(change)) if ($('field-' + k)) $('field-' + k).value = change[k]
+  for (const k of Object.keys(change)) if ($('field-' + k)) $('field-' + k).value = current()[k]
   redraw()
   if (done) {
     drag.started = false
@@ -458,6 +518,7 @@ function drag(change, done) {
 function edit(a) {
   const wall = wallItem(a.type),
     art = a.type === 'art',
+    vinyl = a.type === 'vinyl',
     light = a.type === 'light',
     obj = ['table', 'stand', 'sculpt', 'box', 'strip'].includes(a.type)
   const input = (name, key, max = 20000, min = 0) =>
@@ -508,15 +569,38 @@ function edit(a) {
     '<label>이름<input data-field="name" value="' +
     esc(a.name) +
     '" maxlength="65"></label>' +
-    (art
+    (vinyl
+      ? options(
+          '부착면',
+          'panel',
+          Object.fromEntries(
+            Object.entries(panels).map(([k, p]) => [k, p.label + ' · ' + p.w + ' × ' + p.h + ' mm']),
+          ),
+        ) +
+        (a.image
+          ? btn('이미지 제거', 'id="removeImage"', 'clearImage')
+          : '<label>문구<textarea rows="2" data-field="text" maxlength="160" placeholder="비워 두면 단색 시트지로 채웁니다">' +
+            esc(a.text) +
+            '</textarea></label>')
+      : '') +
+    (art || vinyl
       ? '<div class="upload"><span class="thumb">' +
         thumb(a) +
         '</span><label class="uploadBtn">' +
         icon('FileImage') +
-        '작품 이미지 변경<input id="picture" hidden type="file" accept="image/jpeg,image/png,image/webp"></label></div>'
+        (vinyl ? '시트지 이미지 선택' : '작품 이미지 변경') +
+        '<input id="picture" hidden type="file" accept="image/jpeg,image/png,image/webp"></label></div>'
       : '') +
     (a.type === 'sculpt'
       ? options('형태', 'form', { loop: '고리', stones: '돌조각', sphere: '구형', box: '직육면체' })
+      : '') +
+    (vinyl
+      ? '<p class="hint">투명 PNG · WebP 지원</p><h3>시트지 크기 <small>mm</small></h3>' +
+        row(input('너비', 'w', panels[a.panel].w, 1), input('높이', 'h', panels[a.panel].h, 1)) +
+        row(
+          input('불투명도 (%)', 'opacity', 100),
+          a.image ? '' : '<label>색상<input type="color" data-field="color" value="' + a.color + '"></label>',
+        )
       : '') +
     (art || obj
       ? '<h3>크기 <small>mm</small></h3>' +
@@ -532,13 +616,18 @@ function edit(a) {
     (light ? chk('조명 켜기', 'on') : '') +
     '<h3>위치 <small>mm</small></h3>' +
     (wall || light ? options(light ? '조명 방향' : '설치면', 'wall', walls) : '') +
-    (wall
+    (vinyl
       ? row(
-          a.wall === 'back' ? input('왼쪽부터 중심', 'x', W) : input('안쪽부터 중심', 'z', D),
-          input('하단 높이', 'y', H),
-        )
-      : row(input('왼쪽부터 중심', 'x', W), input('안쪽부터 중심', 'z', D)) +
-        row(input('하단 높이', 'y', H), light ? '' : input('회전 (°)', 'angle', 360, -360))) +
+          input('면 왼쪽부터 중심', 'x', panels[a.panel].w),
+          input('면 아래부터 하단', 'y', panels[a.panel].h),
+        ) + '<p class="hint">부착면 안에서만 이동합니다. 창틀과 손잡이 여유는 실측해 주세요.</p>'
+      : wall
+        ? row(
+            a.wall === 'back' ? input('왼쪽부터 중심', 'x', W) : input('안쪽부터 중심', 'z', D),
+            input('하단 높이', 'y', H),
+          )
+        : row(input('왼쪽부터 중심', 'x', W), input('안쪽부터 중심', 'z', D)) +
+          row(input('하단 높이', 'y', H), light ? '' : input('회전 (°)', 'angle', 360, -360))) +
     (art ? row(input('상단에서 걸이까지', 'inset', a.h)) + '<p id="hook" class="hint"></p>' : '') +
     '<p id="warning"></p><label>메모<textarea rows="3" data-field="note" placeholder="작가, 설치 방법 등">' +
     esc(a.note) +
@@ -554,7 +643,10 @@ function edit(a) {
   $('copy').onclick = () => {
     record()
     const b = { ...a, id: crypto.randomUUID(), name: a.name + ' 복사' }
-    if (wall && a.wall !== 'back') b.z = Math.min(D, b.z + 260)
+    if (vinyl) {
+      b.y += 90
+      fitVinyl(b)
+    } else if (wall && a.wall !== 'back') b.z = Math.min(D, b.z + 260)
     else b.x = Math.min(W, b.x + 260)
     data.push(b)
     select(b.id)
@@ -567,7 +659,15 @@ function edit(a) {
     save()
     toast('삭제했습니다. 실행 취소로 복원할 수 있습니다.')
   }
-  if (art)
+  if ($('removeImage'))
+    $('removeImage').onclick = () => {
+      record()
+      delete a.image
+      edit(a)
+      redraw()
+      save()
+    }
+  if (art || vinyl)
     $('picture').onchange = async (e) => {
       const file = e.target.files[0]
       if (!file) return
@@ -579,11 +679,17 @@ function edit(a) {
         c.height = Math.max(1, img.height * scale)
         const ctx = c.getContext('2d')
         ctx.fillStyle = 'white'
-        ctx.fillRect(0, 0, c.width, c.height)
+        if (!vinyl) ctx.fillRect(0, 0, c.width, c.height)
         ctx.drawImage(img, 0, 0, c.width, c.height)
         img.close()
         record()
-        a.image = c.toDataURL('image/jpeg', 0.83)
+        a.image = c.toDataURL(vinyl ? 'image/webp' : 'image/jpeg', 0.9)
+        if (vinyl) {
+          const p = panels[a.panel]
+          a.h = Math.max(1, Math.min(p.h, Math.round((a.w * c.height) / c.width)))
+          a.w = Math.max(1, Math.min(p.w, Math.round((a.h * c.width) / c.height)))
+          fitVinyl(a)
+        }
         delete a.art
         edit(a)
         redraw()
@@ -607,7 +713,19 @@ function edit(a) {
           : el.type === 'number'
             ? Math.min(+el.max, Math.max(+el.min, Math.round(+el.value)))
             : el.value
+      const ratio = a.w / a.h
       changeItem(a, { [k]: value })
+      if (k === 'panel') {
+        const p = panels[a.panel]
+        const scale = Math.min(p.w / ratio, p.h)
+        a.w = Math.max(1, Math.round(scale * ratio))
+        a.h = Math.max(1, Math.round(scale))
+        fitVinyl(a, true)
+        room.focusSheet(a.panel)
+        edit(a)
+      }
+      if (vinyl)
+        for (const field of ['x', 'y', 'w', 'h']) if (field !== k) $('field-' + field).value = a[field]
       if (k === 'wall') {
         room.faceWall(a.wall)
         edit(a)
@@ -627,6 +745,7 @@ function edit(a) {
   warning(a)
 }
 function warning(a) {
+  if (a.type === 'vinyl') return
   if ($('hook'))
     $('hook').textContent = '걸이 기준 높이 ' + (a.y + a.h - (a.inset || 0)) + ' mm · 작품 가로 중앙'
   const r = (a.angle * Math.PI) / 180,
@@ -645,11 +764,13 @@ function warning(a) {
         : ''
 }
 
-$('add').onclick = () => {
+$('add').onclick = () => addDialog()
+function addDialog(allowed) {
   dialog(
     '항목 추가',
     '<div class="choices">' +
       Object.entries(types)
+        .filter(([type]) => !allowed || allowed.includes(type))
         .map(([k, v]) => btn(icon(graphic[k]) + v, 'data-add="' + k + '"'))
         .join('') +
       '</div>',
@@ -661,16 +782,19 @@ $('add').onclick = () => {
       const a = item(
         type,
         types[type] + ' ' + String(data.filter((t) => t.type === type).length + 1).padStart(2, '0'),
-        type === 'light'
-          ? { z: 760 }
-          : type === 'sculpt'
-            ? { form: 'loop' }
-            : type === 'table'
-              ? { books: false }
-              : {},
+        type === 'vinyl'
+          ? vinylDefaults
+          : type === 'light'
+            ? { z: 760 }
+            : type === 'sculpt'
+              ? { form: 'loop' }
+              : type === 'table'
+                ? { books: false }
+                : {},
       )
       modal.close()
       data.push(a)
+      expanded[groupOf(a.type)] = true
       select(a.id)
       save()
     }
@@ -678,7 +802,7 @@ $('add').onclick = () => {
 function info() {
   dialog(
     '도면 정보',
-    '<h3>XXPRESS 망원점</h3><p>대관 기간　2027.04.05 – 04.11<br>폭 6,553 × 깊이 5,130 × 천장 2,870 mm<br>전면 유리 높이 2,350 mm · 출입문 폭 900 mm<br>중앙 기둥 360 × 440 mm</p><h3>위치와 치수</h3><p>외부에서 출입구를 바라본 방향이 기준입니다. 벽면별 길이의 합과 전체 폭에 차이가 있어 전체 폭을 우선했습니다. 콘센트 4곳은 도면의 기호를 비례 환산했습니다. 조명과 레일은 사진 기반 추정이며 멀티탭과 작품은 예시입니다. 설치 전 현장 실측이 필요합니다.</p><h3>조작 방법</h3><p>드래그로 회전하고 우클릭 드래그 또는 두 손가락으로 이동합니다. 휠이나 두 손가락으로 확대하세요. 선택한 항목은 드래그로 옮길 수 있습니다. 앞쪽 벽과 창을 낮춰 내부가 보이며 돌려서 반대편도 볼 수 있습니다.</p><div class="actions">' +
+    '<h3>XXPRESS 망원점</h3><p>대관 기간　2027.04.05 – 04.11<br>폭 6,553 × 깊이 5,130 × 천장 2,870 mm<br>전면 유리 높이 2,350 mm · 출입문 폭 900 mm<br>중앙 기둥 360 × 440 mm</p><h3>위치와 치수</h3><p>외부에서 출입구를 바라본 방향이 기준입니다. 벽면별 길이의 합과 전체 폭에 차이가 있어 전체 폭을 우선했습니다. 콘센트 4곳은 도면의 기호를 비례 환산했습니다. 천장 보와 조명, 레일, 냉난방기는 사진 기반 추정입니다. 설치 전 현장 실측이 필요합니다.</p><h3>조작 방법</h3><p>드래그로 회전하고 우클릭 드래그 또는 두 손가락으로 이동합니다. 휠이나 두 손가락으로 확대하세요. 선택한 항목은 드래그로 옮길 수 있습니다. 정면 뷰에서 시트지를 배치하세요. 유리 너비는 2,070 / 1,500 / 1,500 mm, 간판은 100 × 165 × 380 mm입니다. 출입문 유효 유리 높이와 간판 고정 위치는 추정치입니다. 공간 요소에서 전면 유리와 천장 구조를 숨길 수 있습니다.</p><div class="actions">' +
       btn('예시 복원', 'id="reset"') +
       btn('빈 전시장으로', 'id="clear"') +
       '</div>',
@@ -768,6 +892,11 @@ document.addEventListener('click', (e) => {
   const el = e.target.closest('button')
   if (!el) return
   const { id, open, toggle } = el.dataset
+  if (el.dataset.quick) {
+    addDialog(groups[el.dataset.quick])
+    if (el.dataset.quick === 'vinyl') body.querySelector('[data-add]').click()
+    return
+  }
   if (id) select(id)
   if (open) {
     expanded[open] = !expanded[open]
@@ -775,6 +904,13 @@ document.addEventListener('click', (e) => {
   }
   if (toggle) {
     show[toggle] = !show[toggle]
+    if (
+      (room.plan && ['glass', 'ceiling'].includes(toggle)) ||
+      (room.front && toggle === 'glass' && !show.glass)
+    )
+      room.reset(false, false)
+    if (toggle === 'lighting' && show.lighting) show.ceiling = true
+    if (toggle === 'vinyl' && show.vinyl) show.glass = true
     layers()
     redraw()
     save()
@@ -785,10 +921,18 @@ $('day').onclick = $('night').onclick = (e) => {
   redraw()
   save()
 }
-$('three').onclick = $('plan').onclick = (e) => {
-  room.reset(e.currentTarget.id === 'plan')
-  redraw()
-}
+$('three').onclick =
+  $('plan').onclick =
+  $('front').onclick =
+    (e) => {
+      const front = e.currentTarget.id === 'front'
+      if (front) {
+        show.glass = true
+        layers()
+      }
+      room.reset(e.currentTarget.id === 'plan', front)
+      redraw()
+    }
 $('measure').onclick = () => {
   measure = !measure
   redraw()

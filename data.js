@@ -1,8 +1,10 @@
+import { panels } from './facade.js'
 export const W = 6553,
   D = 5130,
   H = 2870
 export const types = {
   art: '벽면 작품',
+  vinyl: '시트지',
   sculpt: '입체 작품',
   table: '테이블',
   stand: '전시대',
@@ -15,6 +17,7 @@ export const types = {
 export const walls = { back: '안쪽 벽', left: '왼쪽 벽', right: '오른쪽 벽' }
 export const groups = {
   works: ['art', 'sculpt'],
+  vinyl: ['vinyl'],
   furniture: ['table', 'stand', 'box'],
   power: ['socket', 'strip'],
   hanging: ['hook'],
@@ -22,6 +25,7 @@ export const groups = {
 }
 export const labels = {
   works: '작품',
+  vinyl: '시트지',
   furniture: '테이블 · 집기',
   power: '콘센트 · 멀티탭',
   hanging: '작품 걸이',
@@ -31,6 +35,7 @@ export const groupOf = (t) => Object.keys(groups).find((k) => groups[k].includes
 export const wallItem = (t) => ['art', 'socket', 'hook'].includes(t)
 const dimensions = {
   art: [800, 1050, 40],
+  vinyl: [1320, 230, 1],
   sculpt: [500, 550, 400],
   table: [1500, 740, 720],
   stand: [620, 900, 620],
@@ -124,6 +129,7 @@ export const sample = [
     }),
   ),
 ]
+export const emptyRoom = () => structuredClone(sample.filter((a) => ['socket', 'light'].includes(a.type)))
 export function valid(data) {
   if (!Array.isArray(data) || data.length > 250) throw Error('배치 파일 형식을 확인해 주세요.')
   const ids = new Set()
@@ -144,7 +150,13 @@ export function valid(data) {
       (a.inset != null && !Number.isFinite(a.inset)) ||
       (a.art != null && !Number.isInteger(a.art)) ||
       ids.has(a.id) ||
-      (a.image && !/^data:image\/jpeg;base64,[A-Za-z0-9+/=]+$/.test(a.image))
+      (a.type === 'vinyl' &&
+        (!Object.hasOwn(panels, a.panel) ||
+          typeof a.text !== 'string' ||
+          !Number.isFinite(a.opacity) ||
+          a.opacity < 0 ||
+          a.opacity > 100)) ||
+      (a.image && !/^data:image\/(jpeg|png|webp);base64,[A-Za-z0-9+/=]+$/.test(a.image))
     )
       throw Error('잘못된 항목이 있습니다.')
     ids.add(a.id)

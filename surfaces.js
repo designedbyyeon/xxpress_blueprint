@@ -1,7 +1,7 @@
 import * as T from 'three'
 import { W, D, H } from './data.js'
 
-function texture(w, h, paint) {
+export function texture(w, h, paint) {
   const canvas = document.createElement('canvas')
   canvas.width = w
   canvas.height = h
