@@ -1,0 +1,77 @@
+<!doctype html>
+<html lang="ko">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1" />
+    <meta name="theme-color" content="#ffffff" />
+    <link rel="icon" href="/icon.svg" />
+    <title>XXPRESS 망원점 · 3D 전시 도면</title>
+  </head>
+  <body>
+    <header>
+      <div id="logo" aria-label="XXPRESS"></div>
+      <div class="divider"></div>
+      <h1>망원점 전시 도면</h1>
+      <span class="date"><i data-i="CalendarDays"></i>2027.04.05 – 04.11</span>
+      <div class="space"></div>
+      <div class="switch" id="time">
+        <button id="day" class="active" title="낮"><i data-i="Sun"></i><span>낮</span></button
+        ><button id="night" title="밤"><i data-i="Moon"></i><span>밤</span></button>
+      </div>
+      <button class="primary dark" id="share"><i data-i="Share2"></i>공유</button>
+    </header>
+    <main>
+      <section id="stage" aria-label="전시 공간">
+        <div id="viewer"></div>
+        <div id="pins"></div>
+        <div class="topTools">
+          <div class="segment float">
+            <button id="three" class="active"><i data-i="Box"></i>3D 뷰</button
+            ><button id="plan"><i data-i="Map"></i>평면도</button>
+          </div>
+          <button class="float" id="measure"><i data-i="Ruler"></i>치수</button>
+          <div class="space"></div>
+          <div class="float group">
+            <button id="undo" title="실행 취소 (Ctrl+Z)"><i data-i="Undo2"></i></button
+            ><button id="redo" title="다시 실행 (Ctrl+Shift+Z)"><i data-i="Redo2"></i></button>
+          </div>
+        </div>
+        <div class="bottomTools">
+          <button class="float square" id="help" title="도면 정보 및 조작법">
+            <i data-i="CircleHelp"></i>
+          </button>
+          <div class="float group navigation">
+            <button id="minus" title="축소"><i data-i="Minus"></i></button
+            ><button id="zoom" title="배율 초기화">100%</button
+            ><button id="plus" title="확대"><i data-i="Plus"></i></button><span class="divider"></span
+            ><button id="home" title="처음 시점으로">
+              <i data-i="RotateCcw"></i><span>시점 초기화</span>
+            </button>
+          </div>
+          <button class="float square" id="expand" title="화면 확대"><i data-i="Maximize"></i></button>
+        </div>
+      </section>
+      <aside>
+        <section id="overview">
+          <div class="panelHead">
+            <button id="drawer"><i data-i="ChevronUp"></i></button>
+            <h2>전시 구성</h2>
+            <span id="demo">예시 배치</span>
+            <div class="space"></div>
+            <button class="primary" id="add"><i data-i="Plus"></i>추가</button>
+          </div>
+          <div id="list"></div>
+          <div id="layers"></div>
+          <div class="footer">
+            <button id="info"><i data-i="Info"></i>도면 정보</button><span id="save"></span>
+          </div>
+        </section>
+        <section id="editor" hidden></section>
+      </aside>
+    </main>
+    <dialog id="modal"><div id="modalBody"></div></dialog>
+    <div role="status" id="toast"></div>
+    <input id="file" type="file" accept=".json" hidden />
+    <script type="module" src="/main.js"></script>
+  </body>
+</html>
